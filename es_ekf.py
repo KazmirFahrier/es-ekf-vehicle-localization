@@ -105,6 +105,20 @@ def measurement_update(sensor_var, p_cov_check, y_k, p_check, v_check, q_check):
 
 #### 4. Main Filter Loop #######################################################################
 
+def motion_jacobian(specific_force_nav, delta_t):
+    """
+    Jacobian of the error state (position, velocity, attitude) over one IMU step.
+
+    The attitude error is a small rotation in the navigation frame, C_true = exp(phi) C_est, which
+    is how measurement_update applies it. In that convention the error carries over a step
+    unchanged, so the attitude block is the identity.
+    """
+    F = np.eye(9)
+    F[:3, 3:6] = np.eye(3) * delta_t
+    F[3:6, 6:9] = -skew_symmetric(specific_force_nav) * delta_t
+    return F
+
+
 def run_filter(data_path, *, use_incorrect_lidar_calibration=False, var_lidar=VAR_LIDAR):
     gt, imu_f, imu_w, gnss, lidar = prepare_data(
         data_path,
@@ -140,11 +154,8 @@ def run_filter(data_path, *, use_incorrect_lidar_calibration=False, var_lidar=VA
         delta_q = Quaternion(axis_angle=imu_w.data[k - 1] * delta_t)
         q_check = q_prev.quat_mult_left(delta_q, out="Quaternion").normalize().to_numpy()
 
-        # 1.1 Linearize the motion model and compute Jacobians
-        F = np.eye(9)
-        F[:3, 3:6] = np.eye(3) * delta_t
-        F[3:6, 6:9] = -skew_symmetric(C_ns @ imu_f.data[k - 1]) * delta_t
-        F[6:9, 6:9] = delta_q.to_mat()
+        # 1.1 Linearize the motion model
+        F = motion_jacobian(C_ns @ imu_f.data[k - 1], delta_t)
 
         # 2. Propagate uncertainty
         Q = np.diag([VAR_IMU_F] * 3 + [VAR_IMU_W] * 3) * (delta_t ** 2)

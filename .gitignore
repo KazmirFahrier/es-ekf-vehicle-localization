@@ -6,3 +6,4 @@ venv/
 env/
 *.pdf
 *.log
+.pytest_cache/
