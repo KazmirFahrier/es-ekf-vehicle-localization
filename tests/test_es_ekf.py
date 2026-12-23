@@ -11,11 +11,6 @@ import es_ekf
 from rotations import Quaternion
 
 
-def position_error(results):
-    truth = results["gt"].p  # covers the first 80% of the drive
-    return np.linalg.norm(results["p_est"][:len(truth)] - truth, axis=1)
-
-
 def small_rotation(phi):
     return Quaternion(axis_angle=np.asarray(phi, dtype=float))
 
@@ -64,9 +59,20 @@ def test_reading_between_imu_steps_does_not_block_later_ones(monkeypatch):
         return data
 
     path = ROOT / "data" / "pt1_data.pkl"
-    normal = position_error(es_ekf.run_filter(path))
+    normal = es_ekf.position_errors(es_ekf.run_filter(path))
     monkeypatch.setattr(es_ekf, "load_data", load_with_one_late_fix)
-    late = position_error(es_ekf.run_filter(path))
+    late = es_ekf.position_errors(es_ekf.run_filter(path))
 
     rmse_normal, rmse_late = np.sqrt((normal ** 2).mean()), np.sqrt((late ** 2).mean())
     assert rmse_late == pytest.approx(rmse_normal, rel=0.05)
+
+
+@pytest.mark.parametrize("data_file, options, expected_rmse", [
+    ("pt1_data.pkl", {}, 0.177),
+    ("pt1_data.pkl", {"use_incorrect_lidar_calibration": True,
+                      "var_lidar": es_ekf.PART2_VAR_LIDAR}, 0.194),
+    ("pt3_data.pkl", {}, 0.658),
+])
+def test_position_rmse(data_file, options, expected_rmse):
+    errors = es_ekf.position_errors(es_ekf.run_filter(ROOT / "data" / data_file, **options))
+    assert np.sqrt(np.mean(errors ** 2)) == pytest.approx(expected_rmse, abs=0.001)

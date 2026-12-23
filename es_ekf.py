@@ -34,7 +34,8 @@ INCORRECT_C_LI = np.array([
 
 T_I_LI = np.array([0.5, 0.1, 0.5])
 
-# Tuned for Part 2 so the filter trusts the miscalibrated LIDAR much less.
+# Part 2 keeps the wrong calibration and compensates by retuning only, as the assignment asks.
+# At this variance, (20 m)^2, the LIDAR is effectively ignored and the filter runs on IMU + GNSS.
 PART2_VAR_LIDAR = 400.0
 
 PT1_INDICES = [9000, 9400, 9800, 10200, 10600]
@@ -66,10 +67,12 @@ def prepare_data(data_path, use_incorrect_lidar_calibration=False):
 
 #### 2. Constants ##############################################################################
 
-VAR_IMU_F = 0.10
-VAR_IMU_W = 0.25
-VAR_GNSS = 0.01
-VAR_LIDAR = 1.00
+# Per-sample variances, measured by comparing each sensor with the ground truth. The course's
+# defaults were 0.10, 0.25, 0.01 and 1.00.
+VAR_IMU_F = 0.001  # (0.032 m/s^2)^2
+VAR_IMU_W = 0.01   # (0.1 rad/s)^2
+VAR_GNSS = 0.01    # (0.1 m)^2
+VAR_LIDAR = 0.25   # (0.5 m)^2
 
 TIME_TOLERANCE = 1e-6  # rounding allowance when comparing sensor timestamps [s]
 
@@ -266,6 +269,12 @@ def plot_results(results):
     plt.show()
 
 
+def position_errors(results):
+    """Distance from the ground truth [m]. The truth covers only the first 80% of the drive."""
+    truth = results["gt"].p
+    return np.linalg.norm(results["p_est"][:len(truth)] - truth, axis=1)
+
+
 #### 6. Submission #############################################################################
 
 def write_submission(output_path, p_est, indices):
@@ -321,9 +330,11 @@ def main():
     parts = [1, 2, 3] if args.part == "all" else [int(args.part)]
     for part in parts:
         results = run_part(part, plot=args.plot)
+        errors = position_errors(results)
         print(
             f"Part {part} complete. Final estimated position: "
-            f"{np.array2string(results['p_est'][-1], precision=3)}"
+            f"{np.array2string(results['p_est'][-1], precision=3)}. "
+            f"Position RMSE: {np.sqrt(np.mean(errors ** 2)):.3f} m, max: {errors.max():.3f} m"
         )
 
 
