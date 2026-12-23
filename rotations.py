@@ -1,6 +1,7 @@
 # Utility file with functions for handling rotations.
 #
 # Authors: Trevor Ablett and Jonathan Kelly
+# University of Toronto Institute for Aerospace Studies
 import numpy as np
 
 def angle_normalize(a):
@@ -18,28 +19,17 @@ def skew_symmetric(v):
          [v[2], 0, -v[0]],
          [-v[1], v[0], 0]], dtype=np.float64)
 
-def rpy_jacobian_axis_angle(a):
-    """Jacobian of RPY Euler angles with respect to axis-angle vector."""
-    if not (type(a) == np.ndarray and len(a) == 3):
-        raise ValueError("'a' must be a np.ndarray with length 3.")
-    # From three-parameter representation, compute u and theta.
-    na  = np.sqrt(a @ a)
-    na3 = na**3
-    t = np.sqrt(a @ a)
-    u = a/t
-
-    # First-order approximation of Jacobian wrt u, t.
-    Jr = np.array([[t/(t**2*u[0]**2 + 1), 0, 0, u[0]/(t**2*u[0]**2 + 1)], 
-                   [0, t/np.sqrt(1 - t**2*u[1]**2), 0, u[1]/np.sqrt(1 - t**2*u[1]**2)], 
-                   [0, 0, t/(t**2*u[2]**2 + 1), u[2]/(t**2*u[2]**2 + 1)]])
-
-    # Jacobian of u, t wrt a.
-    Ja = np.array([[(a[1]**2 + a[2]**2)/na3,        -(a[0]*a[1])/na3,        -(a[0]*a[2])/na3],
-                   [       -(a[0]*a[1])/na3, (a[0]**2 + a[2]**2)/na3,        -(a[1]*a[2])/na3], 
-                   [       -(a[0]*a[2])/na3,        -(a[1]*a[2])/na3, (a[0]**2 + a[1]**2)/na3],    
-                   [                a[0]/na,                 a[1]/na,                 a[2]/na]])
-
-    return Jr @ Ja
+def rpy_jacobian(rpy):
+    """
+    Jacobian of RPY Euler angles with respect to a small rotation in the fixed (navigation) frame,
+    R -> exp(phi) R. Undefined at a pitch of +/- 90 degrees.
+    """
+    _, pitch, yaw = rpy
+    cy, sy = np.cos(yaw), np.sin(yaw)
+    cp, tp = np.cos(pitch), np.tan(pitch)
+    return np.array([[cy/cp, sy/cp, 0],
+                     [  -sy,    cy, 0],
+                     [cy*tp, sy*tp, 1]])
 
 class Quaternion():
     def __init__(self, w=1., x=0., y=0., z=0., axis_angle=None, euler=None):

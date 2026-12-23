@@ -1,8 +1,13 @@
 # Error-state extended Kalman filter vehicle localization project.
 #
+# Starter code for the Coursera SDC Course 2 final project.
+#
 # Author: Trevor Ablett and Jonathan Kelly
+# University of Toronto Institute for Aerospace Studies
+#
+# Modified from the starter: the prediction step, motion Jacobian and measurement update are
+# filled in, and the script is reorganised into functions with a command line.
 import argparse
-import copy
 import pickle
 from pathlib import Path
 
@@ -10,7 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
 
-from rotations import angle_normalize, rpy_jacobian_axis_angle, skew_symmetric, Quaternion
+from rotations import angle_normalize, rpy_jacobian, skew_symmetric, Quaternion
 
 #### 1. Data ###################################################################################
 
@@ -28,7 +33,8 @@ INCORRECT_C_LI = np.array([
 
 T_I_LI = np.array([0.5, 0.1, 0.5])
 
-# Tuned for Part 2 so the filter trusts the miscalibrated LIDAR much less.
+# Part 2 keeps the wrong calibration and compensates by retuning only, as the assignment asks.
+# At this variance, (20 m)^2, the LIDAR is effectively ignored and the filter runs on IMU + GNSS.
 PART2_VAR_LIDAR = 400.0
 
 PT1_INDICES = [9000, 9400, 9800, 10200, 10600]
@@ -42,28 +48,26 @@ def load_data(data_path):
 
 
 def prepare_data(data_path, use_incorrect_lidar_calibration=False):
-    data = load_data(data_path)
-
-    # Deep copy so repeated runs for different parts do not mutate the shared inputs.
-    gt = copy.deepcopy(data["gt"])
-    imu_f = copy.deepcopy(data["imu_f"])
-    imu_w = copy.deepcopy(data["imu_w"])
-    gnss = copy.deepcopy(data["gnss"])
-    lidar = copy.deepcopy(data["lidar"])
+    data = load_data(data_path)  # read again on every call, so changing it in place is safe
+    lidar = data["lidar"]
 
     C_li = INCORRECT_C_LI if use_incorrect_lidar_calibration else CORRECT_C_LI
     with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
         lidar.data = (C_li @ lidar.data.T).T + T_I_LI
 
-    return gt, imu_f, imu_w, gnss, lidar
+    return data["gt"], data["imu_f"], data["imu_w"], data["gnss"], lidar
 
 
 #### 2. Constants ##############################################################################
 
-VAR_IMU_F = 0.10
-VAR_IMU_W = 0.25
-VAR_GNSS = 0.01
-VAR_LIDAR = 1.00
+# Per-sample variances, measured by comparing each sensor with the ground truth. The course's
+# defaults were 0.10, 0.25, 0.01 and 1.00.
+VAR_IMU_F = 0.001  # (0.032 m/s^2)^2
+VAR_IMU_W = 0.01   # (0.1 rad/s)^2
+VAR_GNSS = 0.01    # (0.1 m)^2
+VAR_LIDAR = 0.25   # (0.5 m)^2
+
+TIME_TOLERANCE = 1e-6  # rounding allowance when comparing sensor timestamps [s]
 
 G = np.array([0.0, 0.0, -9.81])
 L_JAC = np.zeros([9, 6])
@@ -98,6 +102,20 @@ def measurement_update(sensor_var, p_cov_check, y_k, p_check, v_check, q_check):
 
 
 #### 4. Main Filter Loop #######################################################################
+
+def motion_jacobian(specific_force_nav, delta_t):
+    """
+    Jacobian of the error state (position, velocity, attitude) over one IMU step.
+
+    The attitude error is a small rotation in the navigation frame, C_true = exp(phi) C_est, which
+    is how measurement_update applies it. In that convention the error carries over a step
+    unchanged, so the attitude block is the identity.
+    """
+    F = np.eye(9)
+    F[:3, 3:6] = np.eye(3) * delta_t
+    F[3:6, 6:9] = -skew_symmetric(specific_force_nav) * delta_t
+    return F
+
 
 def run_filter(data_path, *, use_incorrect_lidar_calibration=False, var_lidar=VAR_LIDAR):
     gt, imu_f, imu_w, gnss, lidar = prepare_data(
@@ -134,25 +152,24 @@ def run_filter(data_path, *, use_incorrect_lidar_calibration=False, var_lidar=VA
         delta_q = Quaternion(axis_angle=imu_w.data[k - 1] * delta_t)
         q_check = q_prev.quat_mult_left(delta_q, out="Quaternion").normalize().to_numpy()
 
-        # 1.1 Linearize the motion model and compute Jacobians
-        F = np.eye(9)
-        F[:3, 3:6] = np.eye(3) * delta_t
-        F[3:6, 6:9] = -skew_symmetric(C_ns @ imu_f.data[k - 1]) * delta_t
-        F[6:9, 6:9] = delta_q.to_mat()
+        # 1.1 Linearize the motion model
+        F = motion_jacobian(C_ns @ imu_f.data[k - 1], delta_t)
 
         # 2. Propagate uncertainty
         Q = np.diag([VAR_IMU_F] * 3 + [VAR_IMU_W] * 3) * (delta_t ** 2)
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             p_cov_check = F @ p_cov[k - 1] @ F.T + L_JAC @ Q @ L_JAC.T
 
-        # 3. Check availability of GNSS and LIDAR measurements
-        if gnss_i < gnss.t.shape[0] and np.isclose(imu_f.t[k], gnss.t[gnss_i]):
+        # 3. Use every GNSS and LIDAR measurement that is due. A reading that falls between two
+        #    IMU steps is used at the next step.
+        time_now = imu_f.t[k] + TIME_TOLERANCE
+        while gnss_i < gnss.t.shape[0] and gnss.t[gnss_i] <= time_now:
             p_check, v_check, q_check, p_cov_check = measurement_update(
                 VAR_GNSS, p_cov_check, gnss.data[gnss_i], p_check, v_check, q_check
             )
             gnss_i += 1
 
-        if lidar_i < lidar.t.shape[0] and np.isclose(imu_f.t[k], lidar.t[lidar_i]):
+        while lidar_i < lidar.t.shape[0] and lidar.t[lidar_i] <= time_now:
             p_check, v_check, q_check, p_cov_check = measurement_update(
                 var_lidar, p_cov_check, lidar.data[lidar_i], p_check, v_check, q_check
             )
@@ -221,7 +238,7 @@ def plot_results(results):
         qc = Quaternion(*q_est[i, :])
         p_est_euler.append(qc.to_euler())
 
-        J = rpy_jacobian_axis_angle(qc.to_axis_angle())
+        J = rpy_jacobian(p_est_euler[-1])
         p_cov_euler_std.append(np.sqrt(np.diagonal(J @ p_cov[i, 6:, 6:] @ J.T)))
 
     p_est_euler = np.array(p_est_euler)
@@ -243,6 +260,12 @@ def plot_results(results):
         ax[1, i].set_title(titles[i + 3])
     ax[1, 0].set_ylabel("Radians")
     plt.show()
+
+
+def position_errors(results):
+    """Distance from the ground truth [m]. The truth covers only the first 80% of the drive."""
+    truth = results["gt"].p
+    return np.linalg.norm(results["p_est"][:len(truth)] - truth, axis=1)
 
 
 #### 6. Submission #############################################################################
@@ -300,9 +323,11 @@ def main():
     parts = [1, 2, 3] if args.part == "all" else [int(args.part)]
     for part in parts:
         results = run_part(part, plot=args.plot)
+        errors = position_errors(results)
         print(
             f"Part {part} complete. Final estimated position: "
-            f"{np.array2string(results['p_est'][-1], precision=3)}"
+            f"{np.array2string(results['p_est'][-1], precision=3)}. "
+            f"Position RMSE: {np.sqrt(np.mean(errors ** 2)):.3f} m, max: {errors.max():.3f} m"
         )
 
 
