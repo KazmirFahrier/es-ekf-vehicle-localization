@@ -2,6 +2,13 @@
 
 Error-state extended Kalman filter implementation for estimating a vehicle trajectory from IMU propagation and GNSS/LIDAR position updates.
 
+## Background
+
+This project started from the final assignment of [State Estimation and Localization for Self-Driving Cars](https://www.coursera.org/learn/state-estimation-localization-self-driving-cars), a University of Toronto course on Coursera. The data is simulated with CARLA.
+
+- **Supplied by the course:** the datasets, `rotations.py`, `data/`, the plotting code, the two LIDAR calibration matrices, the outline of `es_ekf.py` (including the shared `measurement_update` function and the ground-truth start) and the default noise values.
+- **Left to the learner:** the prediction step, the motion Jacobian, the covariance propagation, the body of the measurement update, and the retuning for Part 2.
+
 ## Project Contents
 
 - `es_ekf.py` - filter prediction, correction, plotting, and CLI entry point.

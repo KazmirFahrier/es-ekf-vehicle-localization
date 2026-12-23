@@ -1,6 +1,12 @@
 # Error-state extended Kalman filter vehicle localization project.
 #
+# Starter code for the Coursera SDC Course 2 final project.
+#
 # Author: Trevor Ablett and Jonathan Kelly
+# University of Toronto Institute for Aerospace Studies
+#
+# Modified from the starter: the prediction step, motion Jacobian and measurement update are
+# filled in, and the script is reorganised into functions with a command line.
 import argparse
 import copy
 import pickle

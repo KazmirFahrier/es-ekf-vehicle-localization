@@ -1,6 +1,7 @@
 # Utility classes and functions for vehicle localization data processing.
 #
 # Authors: Trevor Ablett and Jonathan Kelly
+# University of Toronto Institute for Aerospace Studies
 
 import numpy as np
 from numpy import sin, cos, arctan2, sqrt
