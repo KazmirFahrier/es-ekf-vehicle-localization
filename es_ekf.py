@@ -8,7 +8,6 @@
 # Modified from the starter: the prediction step, motion Jacobian and measurement update are
 # filled in, and the script is reorganised into functions with a command line.
 import argparse
-import copy
 import pickle
 from pathlib import Path
 
@@ -49,20 +48,14 @@ def load_data(data_path):
 
 
 def prepare_data(data_path, use_incorrect_lidar_calibration=False):
-    data = load_data(data_path)
-
-    # Deep copy so repeated runs for different parts do not mutate the shared inputs.
-    gt = copy.deepcopy(data["gt"])
-    imu_f = copy.deepcopy(data["imu_f"])
-    imu_w = copy.deepcopy(data["imu_w"])
-    gnss = copy.deepcopy(data["gnss"])
-    lidar = copy.deepcopy(data["lidar"])
+    data = load_data(data_path)  # read again on every call, so changing it in place is safe
+    lidar = data["lidar"]
 
     C_li = INCORRECT_C_LI if use_incorrect_lidar_calibration else CORRECT_C_LI
     with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
         lidar.data = (C_li @ lidar.data.T).T + T_I_LI
 
-    return gt, imu_f, imu_w, gnss, lidar
+    return data["gt"], data["imu_f"], data["imu_w"], data["gnss"], lidar
 
 
 #### 2. Constants ##############################################################################

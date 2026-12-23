@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import es_ekf
+from data.utils import from_mat, to_mat, to_own_frame
 from rotations import Quaternion, rpy_jacobian
 
 
@@ -87,3 +88,11 @@ def test_rpy_jacobian_matches_numerical_derivative():
         for axis in np.eye(3)
     ])
     np.testing.assert_allclose(rpy_jacobian(rpy), numerical, atol=1e-5)
+
+
+def test_frame_helpers():
+    position, rpy = np.array([1.0, 2.0, 3.0]), np.array([0.1, -0.2, 2.3])
+    T = to_mat(position, rpy)
+    np.testing.assert_allclose(T[:3, :3], Quaternion(euler=rpy).to_mat())
+    np.testing.assert_allclose(np.concatenate(from_mat(T)), np.concatenate([position, rpy]))
+    np.testing.assert_allclose(to_own_frame([rpy], position[None])[0], T[:3, :3].T @ position)

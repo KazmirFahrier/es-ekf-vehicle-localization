@@ -16,24 +16,24 @@ class StampedData():
         self.t = np.array(self.t)
 
 def to_rot(r):
-    Rx = np.mat([[ 1,         0,           0],
-                 [ 0, cos(r[0]), -sin(r[0]) ],
-                 [ 0, sin(r[0]),  cos(r[0]) ]])
+    Rx = np.array([[ 1,         0,           0],
+                   [ 0, cos(r[0]), -sin(r[0]) ],
+                   [ 0, sin(r[0]),  cos(r[0]) ]])
 
-    Ry = np.mat([[ cos(r[1]), 0,  sin(r[1]) ],
-                 [ 0,         1,          0 ],
-                 [-sin(r[1]), 0,  cos(r[1]) ]])
+    Ry = np.array([[ cos(r[1]), 0,  sin(r[1]) ],
+                   [ 0,         1,          0 ],
+                   [-sin(r[1]), 0,  cos(r[1]) ]])
 
-    Rz = np.mat([[ cos(r[2]), -sin(r[2]), 0 ],
-                 [ sin(r[2]),  cos(r[2]), 0 ],
-                 [         0,          0, 1 ]])
+    Rz = np.array([[ cos(r[2]), -sin(r[2]), 0 ],
+                   [ sin(r[2]),  cos(r[2]), 0 ],
+                   [         0,          0, 1 ]])
 
-    return Rz*Ry*Rx
+    return Rz @ Ry @ Rx
 
 def to_mat(p, r):
     "Given a position [m] and orientation as RPY [rad], create homogenous transformation matrix."
     R = to_rot(r)
-    return np.mat(np.r_[np.c_[R, p], [np.array([0, 0, 0, 1])]])
+    return np.r_[np.c_[R, p], [np.array([0, 0, 0, 1])]]
 
 def from_mat(T):
     "Get position [m] and orientation as RPY [rad] from homogenous transformation matrix."
@@ -90,14 +90,6 @@ def to_angular_rates(r, r_dot):
     G = np.array([[1, 0, -sp], [0, cr, sr*cp], [0, -sr, cr*cp]])
 
     return G @ r_dot
-
-def integ(x, t):
-    out = [None] * (len(x) + 1)
-    for i in range(len(out)):
-        dt = t[i + 1] - t[i]
-        out[i+1,:] = out[i,:] + x[i,:]*dt
-
-    return out
 
 def diff(x, t):
     out = [None] * (len(x) - 1)

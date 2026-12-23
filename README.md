@@ -6,7 +6,7 @@ Error-state extended Kalman filter implementation for estimating a vehicle traje
 
 This project started from the final assignment of [State Estimation and Localization for Self-Driving Cars](https://www.coursera.org/learn/state-estimation-localization-self-driving-cars), a University of Toronto course on Coursera. The data is simulated with CARLA.
 
-- **Supplied by the course:** the datasets, `rotations.py`, `data/`, the plotting code, the two LIDAR calibration matrices, the outline of `es_ekf.py` (including the shared `measurement_update` function and the ground-truth start) and the default noise values.
+- **Supplied by the course:** the datasets, `rotations.py` and `data/` (with small corrections since), the plotting code, the two LIDAR calibration matrices, the outline of `es_ekf.py` (including the shared `measurement_update` function and the ground-truth start) and the default noise values.
 - **Left to the learner:** the prediction step, the motion Jacobian, the covariance propagation, the body of the measurement update, and the retuning for Part 2.
 
 ## Project Contents
@@ -14,9 +14,17 @@ This project started from the final assignment of [State Estimation and Localiza
 - `es_ekf.py` - filter prediction, correction, plotting, and CLI entry point.
 - `rotations.py` - quaternion, Euler angle, and axis-angle helpers.
 - `data/` - sensor and ground-truth datasets plus utility classes.
+- `tests/` - numerical checks of both Jacobians, the timestamp handling, the frame helpers, and the accuracy of all three parts.
 - `pt1_submission.txt`, `pt2_submission.txt`, `pt3_submission.txt` - generated position estimate outputs.
 
 ## Usage
+
+Install the dependencies and run the tests:
+
+```bash
+pip install -r requirements.txt
+python3 -m pytest
+```
 
 Run all localization scenarios:
 
