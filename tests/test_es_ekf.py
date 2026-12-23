@@ -11,6 +11,11 @@ import es_ekf
 from rotations import Quaternion
 
 
+def position_error(results):
+    truth = results["gt"].p  # covers the first 80% of the drive
+    return np.linalg.norm(results["p_est"][:len(truth)] - truth, axis=1)
+
+
 def small_rotation(phi):
     return Quaternion(axis_angle=np.asarray(phi, dtype=float))
 
@@ -47,3 +52,21 @@ def test_motion_jacobian_matches_numerical_derivative():
 
     F = es_ekf.motion_jacobian(q.to_mat() @ specific_force, delta_t)
     np.testing.assert_allclose(F, numerical, atol=1e-5)
+
+
+def test_reading_between_imu_steps_does_not_block_later_ones(monkeypatch):
+    load_data = es_ekf.load_data
+
+    def load_with_one_late_fix(path):
+        data = load_data(path)
+        data["gnss"].t = np.array(data["gnss"].t, dtype=float)
+        data["gnss"].t[5] += 0.0025  # half an IMU step
+        return data
+
+    path = ROOT / "data" / "pt1_data.pkl"
+    normal = position_error(es_ekf.run_filter(path))
+    monkeypatch.setattr(es_ekf, "load_data", load_with_one_late_fix)
+    late = position_error(es_ekf.run_filter(path))
+
+    rmse_normal, rmse_late = np.sqrt((normal ** 2).mean()), np.sqrt((late ** 2).mean())
+    assert rmse_late == pytest.approx(rmse_normal, rel=0.05)

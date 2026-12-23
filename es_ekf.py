@@ -71,6 +71,8 @@ VAR_IMU_W = 0.25
 VAR_GNSS = 0.01
 VAR_LIDAR = 1.00
 
+TIME_TOLERANCE = 1e-6  # rounding allowance when comparing sensor timestamps [s]
+
 G = np.array([0.0, 0.0, -9.81])
 L_JAC = np.zeros([9, 6])
 L_JAC[3:, :] = np.eye(6)
@@ -162,14 +164,16 @@ def run_filter(data_path, *, use_incorrect_lidar_calibration=False, var_lidar=VA
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             p_cov_check = F @ p_cov[k - 1] @ F.T + L_JAC @ Q @ L_JAC.T
 
-        # 3. Check availability of GNSS and LIDAR measurements
-        if gnss_i < gnss.t.shape[0] and np.isclose(imu_f.t[k], gnss.t[gnss_i]):
+        # 3. Use every GNSS and LIDAR measurement that is due. A reading that falls between two
+        #    IMU steps is used at the next step.
+        time_now = imu_f.t[k] + TIME_TOLERANCE
+        while gnss_i < gnss.t.shape[0] and gnss.t[gnss_i] <= time_now:
             p_check, v_check, q_check, p_cov_check = measurement_update(
                 VAR_GNSS, p_cov_check, gnss.data[gnss_i], p_check, v_check, q_check
             )
             gnss_i += 1
 
-        if lidar_i < lidar.t.shape[0] and np.isclose(imu_f.t[k], lidar.t[lidar_i]):
+        while lidar_i < lidar.t.shape[0] and lidar.t[lidar_i] <= time_now:
             p_check, v_check, q_check, p_cov_check = measurement_update(
                 var_lidar, p_cov_check, lidar.data[lidar_i], p_check, v_check, q_check
             )
