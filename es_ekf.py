@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
 
-from rotations import angle_normalize, rpy_jacobian_axis_angle, skew_symmetric, Quaternion
+from rotations import angle_normalize, rpy_jacobian, skew_symmetric, Quaternion
 
 #### 1. Data ###################################################################################
 
@@ -245,7 +245,7 @@ def plot_results(results):
         qc = Quaternion(*q_est[i, :])
         p_est_euler.append(qc.to_euler())
 
-        J = rpy_jacobian_axis_angle(qc.to_axis_angle())
+        J = rpy_jacobian(p_est_euler[-1])
         p_cov_euler_std.append(np.sqrt(np.diagonal(J @ p_cov[i, 6:, 6:] @ J.T)))
 
     p_est_euler = np.array(p_est_euler)

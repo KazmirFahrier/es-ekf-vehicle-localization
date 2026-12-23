@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import es_ekf
-from rotations import Quaternion
+from rotations import Quaternion, rpy_jacobian
 
 
 def small_rotation(phi):
@@ -76,3 +76,14 @@ def test_reading_between_imu_steps_does_not_block_later_ones(monkeypatch):
 def test_position_rmse(data_file, options, expected_rmse):
     errors = es_ekf.position_errors(es_ekf.run_filter(ROOT / "data" / data_file, **options))
     assert np.sqrt(np.mean(errors ** 2)) == pytest.approx(expected_rmse, abs=0.001)
+
+
+def test_rpy_jacobian_matches_numerical_derivative():
+    rpy = np.array([0.1, -0.2, 2.3])
+    q = Quaternion(euler=rpy)
+    eps = 1e-6
+    numerical = np.column_stack([
+        (q.quat_mult_right(small_rotation(eps * axis), out="Quaternion").to_euler() - rpy) / eps
+        for axis in np.eye(3)
+    ])
+    np.testing.assert_allclose(rpy_jacobian(rpy), numerical, atol=1e-5)
